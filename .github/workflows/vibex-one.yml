@@ -1,0 +1,61 @@
+name: VibeX APK Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: MuwMx/YumaPlayer
+          ref: a3f9f326858d7af52582e2c45144a9d62b9e3b5b
+          submodules: true
+
+      - name: Rename to VibeX
+        run: |
+          python3 - <<'PY'
+          import re, glob
+          def edit(p, fn):
+              s = open(p, encoding='utf-8', newline='').read()
+              n = fn(s)
+              if n != s:
+                  open(p, 'w', encoding='utf-8', newline='').write(n)
+          for p in glob.glob('*/src/*/res/values*/*.xml'):
+              edit(p, lambda s: re.sub(r'(<(string|item)\b[^>]*>)(.*?)(</\2>)', lambda m: m[1] + re.sub(r'Yuma(Player| Player)?', 'VibeX', m[3]) + m[4], s, flags=re.S))
+          def rep(p, a, b):
+              edit('app/src/' + p, lambda s: s.replace(a, b))
+          k = 'main/kotlin/re/muwmix/yuma/'
+          rep(k + 'activity/DebugActivity.kt', '"YumaPlayer crash report', '"VibeX crash report')
+          rep(k + 'ui/DeepLinkHandler.kt', '"Yuma Player"', '"VibeX"')
+          rep(k + 'ui/state/PlayerUiState.kt', 'title: String = "Yuma"', 'title: String = "VibeX"')
+          rep('test/kotlin/re/muwmix/yuma/ui/state/PlayerUiStateTest.kt', 'assertEquals("Yuma", state.title)', 'assertEquals("VibeX", state.title)')
+          rep(k + 'ai/AiTextService.kt', 'OpenRouterTitle = "YumaPlayer"', 'OpenRouterTitle = "VibeX"')
+          anchor = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                FlowRow('
+          added = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                Text(\n                    text = "Made by Jibon",\n                    style = MaterialTheme.typography.bodyMedium,\n                    color = MaterialTheme.colorScheme.onSurfaceVariant,\n                )\n\n                FlowRow('
+          rep(k + 'ui/screens/settings/about/AboutIdentityCard.kt', anchor, added)
+          PY
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build APK
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew assembleFossMobileArm64Release --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VibeX-arm64
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
