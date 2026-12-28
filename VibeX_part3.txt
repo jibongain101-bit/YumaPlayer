@@ -1,0 +1,62 @@
+# ---------- Offline mode (design is not touched) ----------
+import os
+K = "app/src/main/kotlin/re/muwmix/yuma/"
+
+# 12. Block connections made through the default proxy settings
+edit(K + "App.kt", "        instance = this\n", """        instance = this
+        java.net.ProxySelector.setDefault(
+            object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI?): MutableList<java.net.Proxy> =
+                    mutableListOf(
+                        java.net.Proxy(
+                            java.net.Proxy.Type.HTTP,
+                            java.net.InetSocketAddress.createUnresolved("127.0.0.1", 9),
+                        ),
+                    )
+
+                override fun connectFailed(
+                    uri: java.net.URI?,
+                    sa: java.net.SocketAddress?,
+                    ioe: java.io.IOException?,
+                ) = Unit
+            },
+        )
+""")
+
+# 13. Home: skip the online feed
+edit(K + "home/HomeViewModel.kt", "            val networkResult =\n", """            val offlineOnly = "1".isNotEmpty()
+            if (offlineOnly) return
+
+            val networkResult =
+""")
+
+# 14. Home: show phone songs in the same rows when there is no history yet
+r = K + "home/recommendations/HomeLocalRecommendationsUseCase.kt"
+edit(r, """                    .shuffled()
+                    .take(20)
+            }
+""", """                    .shuffled()
+                    .take(20)
+                    .ifEmpty { database.localSongs().first().shuffled().take(20) }
+            }
+""")
+edit(r, "(keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()",
+     "(keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()\n"
+     "                    .ifEmpty { database.localSongs().first().shuffled().take(10) }")
+
+# 15. Search: phone library only
+s = K + "ui/scaffold/ScaffoldSearchEffects.kt"
+edit(s, "var searchSource by rememberEnumPreference(SearchSourceKey, SearchSource.ONLINE)",
+        "var searchSource by remember { mutableStateOf(SearchSource.LOCAL) }")
+edit(s, "onSearchSourceChange = { searchSource = it },", "onSearchSourceChange = { searchSource = SearchSource.LOCAL },")
+edit(s, "            navController.navigateToOnlineSearch(queryText)\n", "")
+edit(K + "ui/scaffold/ScaffoldSearchBarHost.kt",
+     r'\n[ \t]*IconButton\(\s*onClick = \{\s*searchState\.onSearchSourceChange\(.*?null,\s*\)\s*\}', '', regex=True)
+
+# 16. Settings: remove account card, account/AI, content and network entries
+d = K + "ui/screens/settings/SettingsDataBuilders.kt"
+edit(d, r'\n[ \t]*// Группа 1:.*?(?=\n[ \t]*// Группа 2:)', '', regex=True)
+edit(d, r'\n[ \t]*// Группа 4:.*?(?=\n[ \t]*// Группа 5:)', '', regex=True)
+edit(d, r'\n[ \t]*SettingsItem\((?:(?!SettingsItem\().)*?navigate\("settings/content"\) \},\s*\),', '', regex=True)
+edit(K + "ui/screens/settings/SettingsScreen.kt",
+     r'\n[ \t]*SettingsProfileCard\(.*?SectionSpacing\),\s*\)', '', regex=True)
