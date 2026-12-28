@@ -1,0 +1,43 @@
+import pathlib, re
+
+def edit(path, old, new, regex=False, count=1):
+    p = pathlib.Path(path)
+    raw = p.read_bytes().decode("utf-8")
+    crlf = "\r\n" in raw
+    text = raw.replace("\r\n", "\n")
+    text, n = re.subn(old if regex else re.escape(old), new if regex else (lambda m: new), text, count=count, flags=re.S)
+    if n == 0:
+        raise SystemExit(f"NOT FOUND in {path}: {old[:60]}")
+    if crlf:
+        text = text.replace("\n", "\r\n")
+    p.write_bytes(text.encode("utf-8"))
+    print("ok", path)
+
+# 1. Name and package
+for f in ["app/src/main/res/values/app_name.xml", "app/src/debug/res/values/app_name.xml"]:
+    edit(f, r'(<string name="app_name"[^>]*>)[^<]*(</string>)', r'\g<1>Vibe X\g<2>', regex=True)
+edit("app/build.gradle.kts", 'applicationId = "re.muwmix.yumaplayer"', 'applicationId = "com.jibon.vibex"')
+for p in pathlib.Path("app/src").rglob("shortcuts.xml"):
+    if "re.muwmix.yumaplayer" in p.read_text():
+        edit(p, "re.muwmix.yumaplayer", "com.jibon.vibex", count=0)
+g = pathlib.Path("app/build.gradle.kts")
+g.write_bytes(re.sub(rb'(\["appName"\]\s*=\s*")[^"]*(")', rb'\g<1>Vibe X\g<2>', g.read_bytes()))
+
+# 2. New logo
+pathlib.Path("app/src/main/res/drawable/vibex_icon.xml").write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#121318" android:pathData="M0,0h108v108h-108z"/>
+    <path android:strokeColor="#AFC6FF" android:strokeWidth="10" android:strokeLineCap="round"
+        android:pathData="M36,36L72,72"/>
+    <path android:strokeColor="#E0BBDD" android:strokeWidth="10" android:strokeLineCap="round"
+        android:pathData="M72,36L36,72"/>
+</vector>
+''')
+m = "app/src/main/AndroidManifest.xml"
+edit(m, 'android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/vibex_icon"')
+edit(m, 'android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@drawable/vibex_icon"')
+
+# 3. Credit (LICENSE and original copyright stay)
+edit("app/src/main/res/values/strings.xml",
+     r'(<string name="onboarding_welcome_subtitle"[^>]*>).*?(</string>)',
+     r'\g<1>Made by Jibon • Based on Yuma (GPL-3.0)\g<2>', regex=True)
