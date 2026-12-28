@@ -1,0 +1,6 @@
+# ---------- Fast next track (no extra reload on skip) ----------
+# 17. seekToNext() already moves to the next item. The extra prepare() reloads the
+#     media source, which is what makes the skip feel delayed.
+edit("app/src/main/kotlin/re/muwmix/yuma/playback/PlayerConnection.kt",
+     "        player.seekToNext()\n        player.prepare()\n",
+     "        player.seekToNext()\n")
