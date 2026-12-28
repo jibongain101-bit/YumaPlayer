@@ -1,0 +1,7 @@
+# ---------- First screen: only the permission that matters ----------
+# 18. Keep only Notifications and Storage in the permission list.
+#     Setup page "Make it yours" is already removed by earlier parts.
+ob = "app/src/main/kotlin/re/muwmix/yuma/onboarding/OnboardingRepository.kt"
+edit(ob, r'(buildList \{\n).*?(\n[ \t]*\},\n[ \t]*\)\n\n[ \t]*suspend fun markCompleted)', r'''\1                    add(runtimePermissionData(OnboardingPermissionId.NOTIFICATIONS, notificationPermission()))
+                    add(runtimePermissionData(OnboardingPermissionId.LOCAL_AUDIO, localAudioPermission()))
+\2''', regex=True)
