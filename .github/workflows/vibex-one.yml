@@ -1,0 +1,85 @@
+name: VibeX APK Build
+
+on:
+  push:
+    paths: ['.github/workflows/vibex-one.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: MuwMx/YumaPlayer
+          ref: a3f9f326858d7af52582e2c45144a9d62b9e3b5b
+          submodules: true
+
+      - name: Rename to VibeX
+        run: |
+          python3 - <<'PY'
+          import re, glob
+          def edit(p, fn):
+              s = open(p, encoding='utf-8', newline='').read()
+              n = fn(s)
+              if n != s:
+                  open(p, 'w', encoding='utf-8', newline='').write(n)
+          for p in glob.glob('*/src/*/res/values*/*.xml'):
+              edit(p, lambda s: re.sub(r'(<(string|item)\b[^>]*>)(.*?)(</\2>)', lambda m: m[1] + re.sub(r'Yuma(Player| Player)?', 'VibeX', m[3]) + m[4], s, flags=re.S))
+          def rep(p, a, b):
+              edit('app/src/' + p, lambda s: s.replace(a, b))
+          k = 'main/kotlin/re/muwmix/yuma/'
+          rep(k + 'activity/DebugActivity.kt', '"YumaPlayer crash report', '"VibeX crash report')
+          rep(k + 'ui/DeepLinkHandler.kt', '"Yuma Player"', '"VibeX"')
+          rep(k + 'ui/state/PlayerUiState.kt', 'title: String = "Yuma"', 'title: String = "VibeX"')
+          rep('test/kotlin/re/muwmix/yuma/ui/state/PlayerUiStateTest.kt', 'assertEquals("Yuma", state.title)', 'assertEquals("VibeX", state.title)')
+          rep(k + 'ai/AiTextService.kt', 'OpenRouterTitle = "YumaPlayer"', 'OpenRouterTitle = "VibeX"')
+          anchor = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                FlowRow('
+          added = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                Text(\n                    text = "Made by Jibon",\n                    style = MaterialTheme.typography.bodyMedium,\n                    color = MaterialTheme.colorScheme.onSurfaceVariant,\n                )\n\n                FlowRow('
+          rep(k + 'ui/screens/settings/about/AboutIdentityCard.kt', anchor, added)
+          PY
+
+      - name: Remove extra features
+        run: |
+          python3 - <<'PY'
+          base = 'app/src/main/kotlin/re/muwmix/yuma/'
+          def cut(f, start, end):
+              p = base + f
+              s = open(p, encoding='utf-8', newline='').read().replace('\r\n', '\n')
+              a = s.index(start)
+              b = s.index(end, a)
+              open(p, 'w', encoding='utf-8', newline='').write(s[:a] + s[b:])
+          page = 'ui/screens/onboarding/pages/CustomizationPage.kt'
+          cut(page, '                item {\n                    OnboardingAccountCard(', '                item {\n                    re.muwmix.yuma.ui.screens.settings.DarkModeSelector(')
+          cut(page, '                item {\n                    SwitchPreference(', '            }\n        }\n    }\n\n    if (showTokenEditor)')
+          cut('onboarding/OnboardingUseCases.kt', '                    OnboardingPageUiModel(\n                        id = OnboardingPageId.COMMUNITY,', '                )\n\n            val communityActions')
+          about = 'ui/screens/settings/about/AboutContentSections.kt'
+          cut(about, '        item(key = "lead_developer"', '    }\n}\n\n@Composable\ninternal fun AboutContentContainer')
+          p = base + 'ui/screens/settings/SettingsDataBuilders.kt'
+          s = open(p, encoding='utf-8', newline='').read()
+          assert 'if (BuildConfig.UPDATER_AVAILABLE)' in s
+          open(p, 'w', encoding='utf-8', newline='').write(s.replace('if (BuildConfig.UPDATER_AVAILABLE)', 'if (false)'))
+          PY
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build APK
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew assembleFossMobileArm64Release --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VibeX-arm64
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
