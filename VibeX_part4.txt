@@ -1,0 +1,20 @@
+# ---------- Remove the developer's extras (online features stay) ----------
+# 6. No in-app updater (it would install the original app's releases)
+g.write_bytes(re.sub(rb'("UPDATER_AVAILABLE",\s*)"true"', rb'\g<1>"false"', g.read_bytes()))
+
+# 7. No developer news entry in the profile menu
+edit("app/src/main/kotlin/re/muwmix/yuma/ui/scaffold/accountmenu/TopBarAccountMenuContent.kt",
+     r'\n[ \t]*TopBarDropdownMenuItem\(\s*icon = painterResource\(R\.drawable\.newspaper\),.*?onClick = onNavigateNews,\s*\)', '', regex=True)
+
+# 8. No Telegram / Donate buttons on the About page (GitHub and credits stay)
+ab = "app/src/main/kotlin/re/muwmix/yuma/about/AboutData.kt"
+for link in ["telegram", "donate"]:
+    edit(ab, r'\n        AboutLinkUiModel\(\s*id = "' + link + r'",.*?\n        \),', '', regex=True)
+# 9. No LeakCanary (it adds a second "Leaks" icon to debug builds)
+edit("app/build.gradle.kts", r'\n[ \t]*debugImplementation\(libs\.leakcanary\.android\)', '', regex=True)
+
+# Strict build: remove the internet permission completely
+if os.environ.get("STRICT") == "1":
+    edit(m, '<uses-permission android:name="android.permission.INTERNET" />',
+            '<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />')
+print("DONE")
