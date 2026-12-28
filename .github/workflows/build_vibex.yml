@@ -1,0 +1,44 @@
+name: Build Vibe X
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: strict
+            strict: '1'
+          - name: normal
+            strict: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Join parts and check files
+        run: |
+          for f in VibeX_part1.txt VibeX_part2.txt VibeX_part3.txt VibeX_part4.txt VibeX_part5.txt VibeX_part6.txt gradlew; do
+            test -f "$f" || { echo "::error::$f not found in the repository root"; exit 1; }
+          done
+          cat VibeX_part1.txt VibeX_part2.txt VibeX_part3.txt VibeX_part4.txt VibeX_part5.txt VibeX_part6.txt > vibex.py
+
+      - name: Apply Vibe X changes
+        run: python3 vibex.py
+        env:
+          STRICT: ${{ matrix.strict }}
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleGmsMobileUniversalDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeX-${{ matrix.name }}
+          path: app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
