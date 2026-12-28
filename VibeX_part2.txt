@@ -1,0 +1,51 @@
+# 4. Remove the GitHub/Telegram/Donate setup page
+u = "app/src/main/kotlin/re/muwmix/yuma/onboarding/OnboardingUseCases.kt"
+edit(u, r'\n[ \t]*OnboardingPageUiModel\(\s*id = OnboardingPageId\.COMMUNITY,.*?\n[ \t]*\),', '', regex=True)
+
+# 5. Auto scan local songs once, after permission is granted
+a = "app/src/main/kotlin/re/muwmix/yuma/MainActivity.kt"
+edit(a, "import javax.inject.Inject\n", """import javax.inject.Inject
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+""")
+edit(a, "    override fun onStop() {", """    @Inject
+    lateinit var localSongScanner: re.muwmix.yuma.localmedia.LocalSongScanner
+
+    private var autoScanDone = false
+
+    override fun onResume() {
+        super.onResume()
+        val permission =
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                android.Manifest.permission.READ_MEDIA_AUDIO
+            } else {
+                android.Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+        val granted = ContextCompat.checkSelfPermission(this, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted && !autoScanDone) {
+            autoScanDone = true
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { localSongScanner.scanDevice() }
+            }
+        }
+    }
+
+    override fun onStop() {""")
+
+# 10. Delete the setup pages' source files (login, token, Qobuz, lossless, GitHub/Telegram/Donate)
+S = "app/src/main/kotlin/re/muwmix/yuma/ui/screens/"
+edit(u, r'\n[ \t]*OnboardingPageUiModel\(\s*id = OnboardingPageId\.CUSTOMIZATION,.*?\n[ \t]*\),', '', regex=True)
+o = S + "onboarding/OnboardingScreen.kt"
+for name, page in [("CustomizationPage", "CUSTOMIZATION"), ("CommunityPage", "COMMUNITY")]:
+    edit(o, f"import re.muwmix.yuma.ui.screens.onboarding.pages.{name}\n", "")
+    edit(o, r'OnboardingPageId\.' + page + r' -> \{\s*' + name + r'\(.*?\)\s*\}', f'OnboardingPageId.{page} -> Unit', regex=True)
+    pathlib.Path(S + f"onboarding/pages/{name}.kt").unlink()
+
+# 11. Delete the Qobuz settings sheet
+q = S + "audiolab/quality/AudioQualitySourcesScreen.kt"
+edit(q, r'\n[ \t]*"qbdlx" -> QobuzConfigSheet\(.*?\) \{ activeSheet = null \}', '', regex=True)
+edit(q, "order = providerOrder,", 'order = providerOrder.filter { it != "qbdlx" },')
+pathlib.Path(S + "audiolab/quality/QobuzConfigSheet.kt").unlink()
