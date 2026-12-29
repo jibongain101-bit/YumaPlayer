@@ -153,6 +153,72 @@ jobs:
           ''')
           PY
 
+      - name: Hide support popup and license menu
+        run: |
+          python3 - <<'PY'
+          import re
+          base = 'app/src/main/kotlin/re/muwmix/yuma/'
+          p = base + 'ui/scaffold/GlobalDialogsHost.kt'
+          s = open(p, encoding='utf-8', newline='').read()
+          a = 'if (!hasPressed && newCount >= remindAfter) {'
+          assert s.count(a) == 1
+          open(p, 'w', encoding='utf-8', newline='').write(s.replace(a, 'if (false && !hasPressed && newCount >= remindAfter) {'))
+          p = base + 'ui/screens/settings/about/AboutContentSections.kt'
+          s = open(p, encoding='utf-8', newline='').read()
+          start = s.index('            YumaDropdownMenuItem(\n                text = stringResource(R.string.about_license),')
+          end = s.index('            )\n', start) + len('            )\n')
+          s = s[:start] + s[end:]
+          open(p, 'w', encoding='utf-8', newline='').write(s)
+          print('ok')
+          PY
+
+      - name: Replace About logo with photo
+        run: |
+          python3 -m pip install -q pillow
+          curl -fsSL -o profile.png https://raw.githubusercontent.com/jibongain101-bit/YumaPlayer/main/profile.png
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          im = Image.open('profile.png').convert('RGB')
+          w, h = im.size
+          s = min(w, h)
+          l = (w - s) // 2
+          t = min(60, h - s)
+          im = im.crop((l, t, l + s, t + s)).resize((512, 512), Image.LANCZOS)
+          os.makedirs('app/src/main/res/drawable-nodpi', exist_ok=True)
+          im.save('app/src/main/res/drawable-nodpi/about_photo.png')
+          F = 'app/src/main/kotlin/re/muwmix/yuma/ui/screens/settings/about/AboutIdentityCard.kt'
+          s = open(F, encoding='utf-8', newline='').read()
+          old = '\n'.join([
+              '        val iconTint = MaterialTheme.colorScheme.onPrimaryContainer',
+              '        val iconColorFilter = remember(iconTint) { ColorFilter.tint(iconTint) }',
+              '        Image(',
+              '            painter = painterResource(R.drawable.about_splash),',
+              '            contentDescription = null,',
+              '            colorFilter = iconColorFilter,',
+              '            modifier =',
+              '                Modifier',
+              '                    .padding(16.dp)',
+              '                    .size(64.dp),',
+              '        )',
+          ])
+          new = '\n'.join([
+              '        Image(',
+              '            painter = painterResource(R.drawable.about_photo),',
+              '            contentDescription = null,',
+              '            contentScale = ContentScale.Crop,',
+              '            modifier = Modifier.size(96.dp).clip(CircleShape),',
+              '        )',
+          ])
+          assert s.count(old) == 1
+          s = s.replace(old, new)
+          for imp in ['import androidx.compose.ui.layout.ContentScale', 'import androidx.compose.ui.draw.clip']:
+              if imp not in s:
+                  s = s.replace('import androidx.compose.foundation.Image\n', 'import androidx.compose.foundation.Image\n' + imp + '\n', 1)
+          open(F, 'w', encoding='utf-8', newline='').write(s)
+          print('photo ok')
+          PY
+
       - uses: actions/setup-java@v5
         with:
           java-version: '21'
