@@ -1,0 +1,173 @@
+name: VibeX Final Build
+
+on:
+  push:
+    paths: ['.github/workflows/vibex-final.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: MuwMx/YumaPlayer
+          ref: a3f9f326858d7af52582e2c45144a9d62b9e3b5b
+          submodules: true
+
+      - name: Rename to VibeX
+        run: |
+          python3 - <<'PY'
+          import re, glob
+          def edit(p, fn):
+              s = open(p, encoding='utf-8', newline='').read()
+              n = fn(s)
+              if n != s:
+                  open(p, 'w', encoding='utf-8', newline='').write(n)
+          for p in glob.glob('*/src/*/res/values*/*.xml'):
+              edit(p, lambda s: re.sub(r'(<(string|item)\b[^>]*>)(.*?)(</\2>)', lambda m: m[1] + re.sub(r'Yuma(Player| Player)?', 'VibeX', m[3]) + m[4], s, flags=re.S))
+          def rep(p, a, b):
+              edit('app/src/' + p, lambda s: s.replace(a, b))
+          k = 'main/kotlin/re/muwmix/yuma/'
+          rep(k + 'activity/DebugActivity.kt', '"YumaPlayer crash report', '"VibeX crash report')
+          rep(k + 'ui/DeepLinkHandler.kt', '"Yuma Player"', '"VibeX"')
+          rep(k + 'ui/state/PlayerUiState.kt', 'title: String = "Yuma"', 'title: String = "VibeX"')
+          rep('test/kotlin/re/muwmix/yuma/ui/state/PlayerUiStateTest.kt', 'assertEquals("Yuma", state.title)', 'assertEquals("VibeX", state.title)')
+          rep(k + 'ai/AiTextService.kt', 'OpenRouterTitle = "YumaPlayer"', 'OpenRouterTitle = "VibeX"')
+          anchor = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                FlowRow('
+          added = 'overflow = TextOverflow.Ellipsis,\n                )\n\n                Text(\n                    text = "Made by Jibon",\n                    style = MaterialTheme.typography.bodyMedium,\n                    color = MaterialTheme.colorScheme.onSurfaceVariant,\n                )\n\n                FlowRow('
+          rep(k + 'ui/screens/settings/about/AboutIdentityCard.kt', anchor, added)
+          PY
+
+      - name: Remove extra features
+        run: |
+          python3 - <<'PY'
+          base = 'app/src/main/kotlin/re/muwmix/yuma/'
+          def cut(f, start, end):
+              p = base + f
+              s = open(p, encoding='utf-8', newline='').read().replace('\r\n', '\n')
+              a = s.index(start)
+              b = s.index(end, a)
+              open(p, 'w', encoding='utf-8', newline='').write(s[:a] + s[b:])
+          page = 'ui/screens/onboarding/pages/CustomizationPage.kt'
+          cut(page, '                item {\n                    OnboardingAccountCard(', '                item {\n                    re.muwmix.yuma.ui.screens.settings.DarkModeSelector(')
+          cut(page, '                item {\n                    SwitchPreference(', '            }\n        }\n    }\n\n    if (showTokenEditor)')
+          cut('onboarding/OnboardingUseCases.kt', '                    OnboardingPageUiModel(\n                        id = OnboardingPageId.COMMUNITY,', '                )\n\n            val communityActions')
+          about = 'ui/screens/settings/about/AboutContentSections.kt'
+          cut(about, '        item(key = "lead_developer"', '    }\n}\n\n@Composable\ninternal fun AboutContentContainer')
+          p = base + 'ui/screens/settings/SettingsDataBuilders.kt'
+          s = open(p, encoding='utf-8', newline='').read()
+          assert 'if (BuildConfig.UPDATER_AVAILABLE)' in s
+          open(p, 'w', encoding='utf-8', newline='').write(s.replace('if (BuildConfig.UPDATER_AVAILABLE)', 'if (false)'))
+          PY
+
+      - name: Change branding to personal repo
+        run: |
+          python3 - <<'PY'
+          import glob
+          for p in glob.glob('app/src/main/kotlin/**/*.kt', recursive=True) + glob.glob('designsystem/src/main/kotlin/**/*.kt', recursive=True):
+              s = open(p, encoding='utf-8', newline='').read()
+              n = s.replace('"https://github.com/MuwMx/YumaCanary/releases/latest"', '"https://github.com/jibongain101-bit/YumaPlayer/releases/latest"')
+              n = n.replace('"https://github.com/MuwMx/', '"https://github.com/jibongain101-bit/')
+              n = n.replace('"https://github.com/MuwMx"', '"https://github.com/jibongain101-bit"')
+              if n != s:
+                  open(p, 'w', encoding='utf-8', newline='').write(n)
+          PY
+
+      - name: Final cleanup and auto scan
+        run: |
+          python3 - <<'PY'
+          base = 'app/src/main/kotlin/re/muwmix/yuma/'
+          def read(f):
+              return open(base + f, encoding='utf-8', newline='').read().replace('\r\n', '\n')
+          def write(f, s):
+              open(base + f, 'w', encoding='utf-8', newline='').write(s)
+          def sub(f, a, b):
+              s = read(f)
+              assert a in s, (f, a)
+              write(f, s.replace(a, b, 1))
+          def drop_call(f, marker, head):
+              s = read(f)
+              m = s.index(marker)
+              a = s.rindex(head, 0, m)
+              i = s.index('(', a)
+              d = 0
+              while True:
+                  d += {'(': 1, ')': -1}.get(s[i], 0)
+                  if d == 0:
+                      break
+                  i += 1
+              assert i > m, (f, marker)
+              end = i + 1
+              if s[end:end + 1] == ',':
+                  end += 1
+              write(f, s[:s.rfind('\n', 0, a) + 1] + s[end:].lstrip('\n'))
+
+          menu = 'ui/scaffold/accountmenu/TopBarAccountMenuContent.kt'
+          sub(menu, '    Surface(\n        modifier = modifier\n            .fillMaxWidth()\n            .padding(horizontal = 8.dp', '    if (false) Surface(\n        modifier = modifier\n            .fillMaxWidth()\n            .padding(horizontal = 8.dp')
+          drop_call(menu, 'R.drawable.newspaper', 'TopBarDropdownMenuItem(')
+          sub('ui/scaffold/ScaffoldTopAppBar.kt', 'hasUnreadNews = hasUnreadNews,', 'hasUnreadNews = false,')
+          sub('ui/screens/settings/SettingsScreen.kt', '        SettingsProfileCard(\n            accountName =', '        if (false) SettingsProfileCard(\n            accountName =')
+          drop_call('ui/menu/player/PlayerMenuActionGrid.kt', 'text = stringResource(R.string.music_together)', 'add(')
+          data = 'ui/screens/settings/SettingsDataBuilders.kt'
+          drop_call(data, 'key = "ai_integration"', 'SettingsItem(')
+          drop_call(data, 'key = "debug_logs"', 'add(')
+
+          card = 'ui/screens/settings/about/AboutIdentityCard.kt'
+          s = read(card)
+          a = s.index('            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)')
+          b = s.index('modifier = Modifier.padding(top = 8.dp),\n            )\n', a) + len('modifier = Modifier.padding(top = 8.dp),\n            )\n')
+          write(card, s[:a] + '''            Text(
+                          text = "github.com/jibongain101-bit/YumaPlayer",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          textAlign = TextAlign.Center,
+                      )
+          ''' + s[b:])
+
+          shell = 'ui/scaffold/ScaffoldShell.kt'
+          sub(shell, '    YumaGlobalMascotOverlay(\n', '    VibeXAutoScan()\n    if (false) YumaGlobalMascotOverlay(\n')
+          write(shell, read(shell) + '''
+          @androidx.compose.runtime.Composable
+          private fun VibeXAutoScan() {
+              val viewModel: re.muwmix.yuma.localmedia.LocalSongsViewModel =
+                  androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+              val launcher =
+                  androidx.activity.compose.rememberLauncherForActivityResult(
+                      androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                  ) { granted -> if (granted) viewModel.scanDevice() }
+              androidx.compose.runtime.LaunchedEffect(Unit) {
+                  launcher.launch(
+                      if (android.os.Build.VERSION.SDK_INT >= 33) {
+                          android.Manifest.permission.READ_MEDIA_AUDIO
+                      } else {
+                          android.Manifest.permission.READ_EXTERNAL_STORAGE
+                      },
+                  )
+              }
+          }
+          ''')
+          PY
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build APK
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew assembleFossMobileArm64Release --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VibeX-arm64
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
